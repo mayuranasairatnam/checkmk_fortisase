@@ -50,6 +50,10 @@ Authentication and permission errors remain visible.
 
 See the [monitoring reference](docs/monitoring.md) for metrics, graphs and alert behavior.
 
+## Authentication methods
+
+Use a dedicated FortiCloud API user with a **Local** permission profile and **FortiSASE Read-only** access to the tenant. The agent obtains OAuth tokens using the API ID and password.
+
 ## Installation
 
 1. Download and enable the MKP under **Setup → Maintenance → Extension packages**.
@@ -89,9 +93,12 @@ packaging.
 
 ## Contributing and license
 
-This project is independently developed and maintained. It is not affiliated with, sponsored by, or endorsed by Fortinet.
+This project is independently developed and maintained. It is not affiliated with, sponsored by, or endorsed by the vendors of the products it integrates with.
 
 See the [Contributing Guidelines](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).
-Licensed under [GPL-2.0-or-later](LICENSE). Copyright (C) 2026 Mayuran Asairatnam.
 
-Icons: [GitHub Octicons](https://github.com/primer/octicons), licensed under [MIT](docs/assets/octicons/LICENSE).
+Licensed under [GPL-2.0-or-later](LICENSE). Copyright (C) 2026 Mayuran Asairatnam.
+The MKP includes the license text. Device and service subscriptions are separate.
+This software is provided without warranty.
+
+[GitHub Octicons](https://github.com/primer/octicons) are licensed under [MIT](docs/assets/octicons/LICENSE).

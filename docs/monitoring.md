@@ -1,6 +1,8 @@
 # Services, metrics and thresholds
 
-[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
+[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Development](development.md)
+
+## Deployment and feature support
 
 Services report traffic, sessions, certificates, license seats, private-access
 hub health and identity-provider status.
@@ -26,18 +28,6 @@ Traffic rates are the final reported samples, not rates derived by Checkmk.
 | FortiSASE Private Access &lt;hub&gt; Link Health | Link status and maximum latency, jitter and packet loss across reporting nodes |
 | FortiSASE Private Access &lt;hub&gt; BGP Status | Configured BGP neighbor state across reporting nodes |
 
-## API health
-
-**FortiSASE API** is discovered whenever its status section exists. It reports
-successful/total unique resource groups and error count, with error details. All
-successful: OK; some failed: WARN; authentication failure or all failed: CRIT.
-The optional IDP query is excluded from coverage when its response has an
-unexpected data structure; this case does not trigger WARN.
-`fortisase_api_duration` measures collection time in seconds, excluding waiting
-for the local collection lock.
-
-## Sessions
-
 **FortiSASE SWG &lt;city&gt; (&lt;datacenter&gt;)** and
 **FortiSASE VPN &lt;city&gt; (&lt;datacenter&gt;)** are discovered from `data` region
 entries. Names use `regionLabel` for the city and `region` for the datacenter.
@@ -61,8 +51,6 @@ remain available: for example, a missing receive counter suppresses only receive
 bytes while preserving the session count and valid sent bytes. Session byte totals reflect the returned active
 sessions and are not lifetime interface counters. No session alert levels are
 configured by default.
-
-## PoP bandwidth
 
 **FortiSASE VPN/SWG Bandwidth &lt;city&gt; (&lt;datacenter&gt;)** monitors the shared traffic at each
 point of presence. Locations come from the union of InboundUser and Outbound
@@ -98,29 +86,7 @@ Missing data for either source produces UNKNOWN while retaining valid metrics
 from the other source. Zero is a valid rate. No alert levels are enabled by
 default. No additional API requests are needed for PoP monitoring.
 
-## Throughput
-
-Private Access names also use **&lt;city&gt; (&lt;datacenter&gt;)**. Other standalone
-**FortiSASE &lt;type&gt; Bandwidth &lt;region&gt;** services exist for Private Access,
-Thin Edge, FortiExtender and FortiGate. Dataset labels are interpreted as
-`<direction>:<region>:<type>`. Final `bps` values are summed by region/direction.
-Unclassified labels provide a generic throughput value.
-
-| Metric | Unit |
-| --- | --- |
-| `fortisase_bps_rx` / `fortisase_bps_tx` | bit/s |
-| `fortisase_bps` | bit/s, for unclassified-only throughput |
-
-No alert thresholds are configured for throughput services.
-
-Zero values are retained. Invalid, negative and non-finite traffic samples produce
-validation diagnostics. Aggregates that overflow the finite numeric range are
-suppressed. A malformed final sample does not fall back to older history. Missing
-item data produces UNKNOWN for existing items. Datasets without identifiers do
-not create positional or anonymous services. Throughput is
-stored in bit/s; the Checkmk bandwidth renderer receives bytes/s (`bps / 8`).
-
-## Remote certificates
+## Rules and defaults
 
 **FortiSASE Certificate &lt;name&gt;** uses `$meta.info.name`, `primaryKey`, or subject CN as identity.
 If name and CN differ, the item is `name (CN)`. When the certificate name is
@@ -139,8 +105,6 @@ not create placeholder services.
 `fortisase_cert_days_remaining` is measured in days. Configure lower levels under
 **FortiSASE Certificate Expiry**: WARN below 30 days and CRIT below 14 days by
 default, including expired certificates. Levels can be disabled in the rule.
-
-## License seats
 
 **FortiSASE License** monitors the EMS-backed seat allocation returned by
 `/endpoint/fct/api/public/v1/sase_to_ems/cloud/fortiguard_cloud_vpn/get_seats`.
@@ -166,16 +130,6 @@ For example, a response with `seats: 50` and `used: 1` reports **50 seats, 1 use
 the collector's FortiCloud OAuth credentials in Checkmk.
 See [authentication](authentication.md#troubleshooting) for access and
 failure behavior.
-
-## Graphs
-
-Graphing definitions cover generic and directional throughput,
-session byte totals, combined user-access/outbound PoP bandwidth and all
-individual metrics, including certificate lifetime and API collection duration.
-License seat allocation and utilization have separate graphs.
-
-
-## Private-access hub services (1.0.1)
 
 Each configured hub produces three services:
 
@@ -239,9 +193,6 @@ tests also cover the API responses and checks.
 A denied new endpoint is reported by the API service without discarding existing
 traffic, session, certificate or license sections.
 
-
-## Identity providers (1.0.1)
-
 `FortiSASE Identity Providers` reports the returned provider count, including a
 healthy empty inventory. `FortiSASE IDP <provider>` uses the same checks and
 summary rendering as FortiClient EMS. Names prefer connector alias, explicit
@@ -285,3 +236,49 @@ A denied IDP request is reported through API health without discarding other
 services. Identity-provider monitoring has been live-tested by the maintainer
 with FortiCloud API credentials and service discovery in Checkmk. Automated
 regression tests also cover the API responses and checks.
+
+## Metric units
+
+Session totals are bytes. License and identity-provider inventories use
+counts. Certificate lifetime is in days. API duration and synchronization
+age are in seconds. Hub latency and jitter use milliseconds and loss uses
+percent.
+
+Private Access names also use **&lt;city&gt; (&lt;datacenter&gt;)**. Other standalone
+**FortiSASE &lt;type&gt; Bandwidth &lt;region&gt;** services exist for Private Access,
+Thin Edge, FortiExtender and FortiGate. Dataset labels are interpreted as
+`<direction>:<region>:<type>`. Final `bps` values are summed by region/direction.
+Unclassified labels provide a generic throughput value.
+
+| Metric | Unit |
+| --- | --- |
+| `fortisase_bps_rx` / `fortisase_bps_tx` | bit/s |
+| `fortisase_bps` | bit/s, for unclassified-only throughput |
+
+No alert thresholds are configured for throughput services.
+
+Zero values are retained. Invalid, negative and non-finite traffic samples produce
+validation diagnostics. Aggregates that overflow the finite numeric range are
+suppressed. A malformed final sample does not fall back to older history. Missing
+item data produces UNKNOWN for existing items. Datasets without identifiers do
+not create positional or anonymous services. Throughput is
+stored in bit/s; the Checkmk bandwidth renderer receives bytes/s (`bps / 8`).
+
+## Graphs
+
+The plug-in defines graphs for traffic rates, session byte totals, PoP
+bandwidth, license seats and utilization. Private-access graphs show latency,
+jitter and loss. IDP graphs show user and device counts, synchronization
+progress and age. Certificate lifetime and API duration are individual metrics.
+
+## Troubleshooting
+
+**FortiSASE API** is discovered whenever its status section exists. It reports
+successful/total unique resource groups and error count, with error details. All
+successful: OK; some failed: WARN; authentication failure or all failed: CRIT.
+The optional IDP query is excluded from coverage when its response has an
+unexpected data structure; this case does not trigger WARN.
+`fortisase_api_duration` measures collection time in seconds, excluding waiting
+for the local collection lock.
+
+For access errors, check the [API credentials and tenant permissions](authentication.md#troubleshooting) before removing vanished services.

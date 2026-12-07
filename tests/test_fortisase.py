@@ -1,5 +1,11 @@
 """
 Offline transport and check tests; API doubles do not replace site validation.
+
+Input:
+    The plug-in sources and simulated dependencies used by the test cases.
+
+Output:
+    Offline test cases available to unittest discovery and direct execution.
 """
 import ast
 from contextlib import redirect_stdout, redirect_stderr
@@ -17,20 +23,20 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-FAMILY = ROOT / 'cmk_addons_plugins/fortisase'
+FAMILY = ROOT / 'cmk_addons_plugins' / 'fortisase'
+AGENT = FAMILY / 'libexec' / 'agent_fortisase'
 sys.path.insert(0, str(ROOT))
 
 
 def load(name, path):
     """
-    Load a Python module, including extensionless special agents.
+    Load a Python module or extensionless special agent from its source path.
 
     Input:
-        Arguments supplied by the test fixtures or the check under test.
+        A module name and path to a Python source file or agent executable.
 
     Output:
-        Imported module after executing the supplied source file.
-
+        The loaded module.
     """
     loader = importlib.machinery.SourceFileLoader(name, str(path))
     spec = importlib.util.spec_from_loader(name, loader)
@@ -51,7 +57,6 @@ except ImportError:
 
         Output:
             State instance.
-
         """
         OK, WARN, CRIT, UNKNOWN = range(4)
 
@@ -64,7 +69,6 @@ except ImportError:
 
         Output:
             Record instance.
-
         """
         def __init__(self, **kwargs):
             """
@@ -75,7 +79,6 @@ except ImportError:
 
             Output:
                 None; stores the supplied record attributes.
-
             """
             self.__dict__.update(kwargs)
 
@@ -88,7 +91,6 @@ except ImportError:
 
         Output:
             Metric instance.
-
         """
         def __init__(self, name, value, **kwargs):
             """
@@ -99,7 +101,6 @@ except ImportError:
 
             Output:
                 None; stores the supplied record attributes.
-
             """
             super().__init__(name=name, value=value, **kwargs)
 
@@ -114,7 +115,6 @@ except ImportError:
 
         Output:
             Result record; invalid or empty supplied text raises ValueError.
-
         """
         def __init__(self, *, state, summary=None, notice=None, details=None):
             """
@@ -127,7 +127,6 @@ except ImportError:
 
             Output:
                 None; stores only valid result fields.
-
             """
             for name, value in (('summary', summary), ('notice', notice), ('details', details)):
                 if value is not None and (not isinstance(value, str) or not value):
@@ -147,7 +146,6 @@ except ImportError:
 
         Output:
             Yields monitoring results and an optional metric.
-
         """
         state = State.OK
         if levels_lower and levels_lower[0] == 'fixed':
@@ -193,10 +191,9 @@ def parsed(parser, value):
 
     Output:
         Normalized typed section used by discovery and checking.
-
     """
     return parser([[json.dumps(value)]])
-agent = load('sase_agent', FAMILY / 'libexec/agent_fortisase')
+agent = load('sase_agent', AGENT)
 
 
 def response(data, code=200):
@@ -208,7 +205,6 @@ def response(data, code=200):
 
     Output:
         Response object exposing status_code and json().
-
     """
     return types.SimpleNamespace(status_code=code, json=lambda: data)
 
@@ -222,7 +218,6 @@ def metrics(results):
 
     Output:
         Dictionary mapping emitted metric names to their numeric values.
-
     """
     return {result.name: result.value for result in results if isinstance(result, api.Metric)}
 
@@ -236,7 +231,6 @@ class TransportTests(unittest.TestCase):
 
     Output:
         TransportTests instance.
-
     """
     def setUp(self):
         """
@@ -247,7 +241,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; registers cleanup and prepares the API client.
-
         """
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -269,7 +262,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         self.client.authenticate()
         self.assertEqual(self.client.session.post.call_args.kwargs['json']['grant_type'], 'password')
@@ -288,7 +280,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         self.client._write_cache('old', 'old-refresh', 1)
         self.client.session.post.return_value = response({'access_token': 'renewed', 'expires_in': 7200})
@@ -305,7 +296,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         self.client._write_cache('old', 'old-refresh', 1)
         self.client.session.post.side_effect = [response({'secret': 'private'}, 400),
@@ -323,7 +313,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         self.client.session.get.side_effect = [response({}, 401), response({'data': []})]
         data = self.client.get('/monitor-api/v1/traffic-history', {'type': 'FortiGate'})
@@ -342,7 +331,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         self.client.session.get.return_value = response({}, 401)
         with self.assertRaisesRegex(agent.APIError, 'HTTP 401'):
@@ -358,7 +346,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         invalid = Mock(status_code=200)
         invalid.json.side_effect = ValueError('secret response')
@@ -378,7 +365,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         for value in ('[]', '{}', '{broken', '{"expires_at":"bad"}', '{"expires_at":NaN}'):
             self.client._cache_file.write_text(value)
@@ -394,7 +380,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         other = agent.FortiSASEClient(agent.parse_arguments([
             '--api-id', 'test-account', '--password-from-stdin']), 'rotated-password')
@@ -409,7 +394,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         self.client.debug = True
         stream = io.StringIO()
@@ -427,7 +411,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         def get(endpoint, params):
             """
@@ -438,7 +421,6 @@ class TransportTests(unittest.TestCase):
 
             Output:
                 JSON response, or APIError for the deliberately failed traffic type.
-
             """
             if params == {'type': 'FortiGate'}:
                 raise agent.APIError('API request failed (HTTP 403)')
@@ -474,7 +456,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         client = Mock()
         client.authenticate.side_effect = agent.APIError('OAuth authentication failed (HTTP 401)')
@@ -494,7 +475,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         for options in (['--base-url', 'http://portal.example'], ['--api-password-id', 'ref'], ['--timeout', '0']):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -509,7 +489,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         client = Mock()
         with patch.object(agent, 'password_from_reference', return_value='resolved') as lookup, \
@@ -531,7 +510,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         class Secret:
             """
@@ -542,7 +520,6 @@ class TransportTests(unittest.TestCase):
 
             Output:
                 Secret instance.
-
             """
             def __str__(self):
                 """
@@ -553,7 +530,6 @@ class TransportTests(unittest.TestCase):
 
                 Output:
                     Raises AssertionError if the secret is converted to a string.
-
                 """
                 raise AssertionError('Secret must not be expanded')
         module = types.ModuleType('cmk.server_side_calls.v1')
@@ -588,7 +564,6 @@ class TransportTests(unittest.TestCase):
 
         Output:
             Migrated parameters retain the secret object, timeout and TLS selection only.
-
         """
         source = (FAMILY / 'rulesets/special_agent.py').read_text()
         tree = ast.parse(source)
@@ -618,7 +593,6 @@ class CheckTests(unittest.TestCase):
 
     Output:
         CheckTests instance.
-
     """
     def test_successful_api_check_never_supplies_empty_detail_text(self):
         """
@@ -629,7 +603,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             An OK result and duration metric without a ValueError from empty details.
-
         """
         results = list(status.check_api({'errors': [], 'successful': 9, 'total': 9, 'duration': 1.5}))
         self.assertEqual(results[0].state, api.State.OK)
@@ -646,7 +619,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             One PoP service with all rates; session services expose only their own measurements.
-
         """
         section = parsed(parse_sessions, {'data': [
             {'region': 'eu', 'regionLabel': 'Zurich', 'data': []}]})
@@ -680,7 +652,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             A discovered service reporting UNKNOWN and the valid outbound measurement.
-
         """
         outbound = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Doha:Outbound', 'data': [{'bps': 80}]}]})
@@ -699,7 +670,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Two separate PoP services and a valid unclassified-rate metric.
-
         """
         user = parsed(parse_traffic, {'data': [{'name': 'Zurich', 'data': [{'bps': 0}]}]})
         outbound = parsed(parse_traffic, {'data': [{'name': 'Doha', 'data': [{'bps': 80}]}]})
@@ -717,7 +687,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             One bandwidth service per city/datacenter with correctly resolved original rates.
-
         """
         inventory = parsed(parse_sessions, {'data': [
             {'region': 'doh-g2', 'regionLabel': 'Doha (Qatar) (G)', 'data': []},
@@ -748,7 +717,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Original labels survive absent metadata; shared locations remain single services.
-
         """
         rates = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Doha (Qatar) (G):InboundUser', 'data': [{'bps': 0}]}]})
@@ -773,7 +741,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Human-readable discovered names resolve to their original session measurements.
-
         """
         section = parsed(parse_sessions, {'data': [
             {'region': 'doh-g2', 'regionLabel': 'Doha (Qatar) (G)', 'data': []},
@@ -799,7 +766,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         for value in ('NaN', 'inf', -1, True, None, 'invalid'):
             self.assertIsNone(number(value))
@@ -816,7 +782,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         data = {'data': {'datasets': [
             {'name': 'Receive:Zurich:PrivateAccess', 'data': [{'bps': 8000, 'lastRx': 100, 'rx': 100}]},
@@ -837,7 +802,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         data = {'data': [{'region': 'eu', 'regionLabel': 'Zurich', 'data': []}]}
         result = list(sessions.check_sessions('eu', parsed(parse_sessions, data)))
@@ -855,7 +819,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         data = {'data': [{'region': 'eu', 'regionLabel': 'Zurich', 'data': [
             {'receivedBytes': 10, 'sentBytes': 20}, {'receivedBytes': 0, 'sentBytes': 5}]}]}
@@ -874,7 +837,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Requested service names and identical lifetime metrics for legacy items.
-
         """
         cn = 'Microsoft Azure Federated SSO Certificate'
         section = parsed(parse_certificates, {'data': [
@@ -904,7 +866,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         now = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
         entry = {'primaryKey': 'cert', '$meta': {'info': {'validTo': '2026-01-11T00:00:00Z'}}}
@@ -926,7 +887,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             UNKNOWN for incomplete data, with count and sent bytes still available.
-
         """
         section = parsed(parse_sessions, {'data': [{'region': 'eu', 'data': [{'sentBytes': 7}]}]})
         results = list(sessions.check_sessions('eu', section))
@@ -945,7 +905,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             One discovered item with an UNKNOWN check result for ambiguity.
-
         """
         region = {'region': 'eu', 'data': []}
         section = parsed(parse_sessions, {'data': [region, region]})
@@ -965,7 +924,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             No anonymous discovered services; each section retains validation errors.
-
         """
         cases = ((parse_sessions, {'data': [{'data': []}]}, sessions.discover_sessions),
                  (parse_traffic, {'data': [{'data': [{'bps': 1}]}]}, traffic.discover_bps),
@@ -985,7 +943,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Empty valid sections have no errors; invalid sections retain diagnostics.
-
         """
         for parser in (parse_sessions, parse_traffic, parse_certificates):
             with self.subTest(parser=parser.__name__):
@@ -1002,7 +959,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             UNKNOWN regional service without a stale receive metric.
-
         """
         section = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Zurich:FortiGate', 'data': [{'bps': 80}, None]}]})
@@ -1019,7 +975,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             UNKNOWN status and suppressed overflowing metrics.
-
         """
         dataset = {'name': 'Receive:Zurich:FortiGate', 'data': [{'bps': 1e308, 'rx': 1e308}]}
         section = parsed(parse_traffic, {'data': [dataset, dataset]})
@@ -1040,7 +995,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             The second check reports one fewer remaining day.
-
         """
         section = parsed(parse_certificates, {'data': [
             {'primaryKey': 'cert', '$meta': {'info': {'validTo': '2030-01-01T00:00:00Z'}}}]})
@@ -1060,7 +1014,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Unique metric/graph identifiers and complete, unit-consistent chart series.
-
         """
         modules = {name: types.ModuleType(name) for name in (
             'cmk.graphing.v1', 'cmk.graphing.v1.graphs', 'cmk.graphing.v1.metrics')}
@@ -1075,7 +1028,6 @@ class CheckTests(unittest.TestCase):
 
             Output:
                 Record exposing the supplied graphing properties.
-
             """
             def __init__(self, *args, **kwargs):
                 """
@@ -1087,7 +1039,6 @@ class CheckTests(unittest.TestCase):
 
                 Output:
                     None; stores constructor arguments on the record.
-
                 """
                 self.args = args
                 self.__dict__.update(kwargs)
@@ -1121,7 +1072,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             Each plugin discovers and checks its own region with the expected session count.
-
         """
         for module, kind, count in ((swg, 'swg', 1), (vpn, 'vpn', 2)):
             with self.subTest(kind=kind):
@@ -1142,8 +1092,8 @@ class CheckTests(unittest.TestCase):
             The special agent's configured resource sections.
 
         Output:
-            Fourteen resource groups including private-access health, region metadata and identity providers.
-
+            Fourteen resource groups including private-access health, region metadata and identity
+            providers.
         """
         self.assertEqual(len(agent.SECTIONS), 14)
         self.assertEqual(set(path for path, _ in agent.SECTIONS.values()), {
@@ -1161,7 +1111,6 @@ class CheckTests(unittest.TestCase):
 
         Output:
             None; assertions fail if the expected behavior is not met.
-
         """
         modules = (status, certs, swg, vpn, traffic, pop, license_check, private_access, idp)
         sections = [v.name for m in modules for k, v in vars(m).items() if k.startswith('agent_section_')]
@@ -1184,7 +1133,6 @@ def seat_response(seats=50, used=1):
 
     Output:
         Successful seat API response fixture using the result/data envelope.
-
     """
     return {'result': {'retval': 1, 'message': None}, 'data': {'seats': seats, 'used': used}}
 
@@ -1198,7 +1146,6 @@ class LicenseTests(unittest.TestCase):
 
     Output:
         Test case instance validating the documented monitoring behavior.
-
     """
     def test_supplied_response_produces_counts_and_two_percent_usage(self):
         """
@@ -1209,7 +1156,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         section = parsed(parse_license, seat_response())
         self.assertEqual(len(list(license_check.discover_license(section))), 1)
@@ -1227,7 +1173,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         for used, expected in ((44, api.State.OK), (45, api.State.WARN),
                                (49, api.State.WARN), (50, api.State.CRIT),
@@ -1246,7 +1191,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         for used, expected in ((0, api.State.WARN), (1, api.State.CRIT)):
             results = list(license_check.check_license(parsed(parse_license, seat_response(0, used))))
@@ -1263,7 +1207,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         invalid = [{}, {'data': {'seats': 50, 'used': 1}},
                    {'result': {'retval': 0}, 'data': {'seats': 50, 'used': 1}},
@@ -1288,7 +1231,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         with tempfile.TemporaryDirectory() as directory, patch.object(
                 agent, '_cache_dir', return_value=Path(directory)):
@@ -1312,7 +1254,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         with tempfile.TemporaryDirectory() as directory, patch.object(
                 agent, '_cache_dir', return_value=Path(directory)):
@@ -1334,7 +1275,6 @@ class LicenseTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         client = Mock()
         def get(path, params):
@@ -1347,7 +1287,6 @@ class LicenseTests(unittest.TestCase):
 
             Output:
                 Mock API response; raises APIError for the endpoint deliberately denied by the test.
-
             """
             if path == agent.REGIONS_ENDPOINT:
                 return {'data': {'sites': {'federated_sites': []}}}
@@ -1379,7 +1318,6 @@ class PrivateAccessTests(unittest.TestCase):
 
     Output:
         Test case instance validating the documented monitoring behavior.
-
     """
     def setUp(self):
         """
@@ -1390,7 +1328,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; initializes anonymized hub configuration and two reporting-node fixtures.
-
         """
         self.connections = {'code': 200, 'hubs': [{
             'seq_num': 1, 'config_state': 'success',
@@ -1414,7 +1351,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             Materialized check results and metrics evaluated from the current test fixtures.
-
         """
         args = dict(item='Test Hub',
                     section_fortisase_private_access_connections=parsed(
@@ -1433,7 +1369,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         hubs = parsed(private_access.parse_connections, self.connections)
         found = list(private_access.discover_private_access(hubs, None))
@@ -1455,7 +1390,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         for kind, field, value in [('vpn', 'vpnTunnel', 'down'), ('bgp', 'bgpNeighbors', 'Idle')]:
             key = 'hub1' if kind == 'vpn' else '192.0.2.254'
@@ -1473,7 +1407,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         for kind in ('vpn', 'bgp', 'health'):
             original = self.health['data']
@@ -1494,7 +1427,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         self.connections['hubs'][0]['config_state'] = 'failed'
         self.assertEqual(self.results('vpn')[0].state, api.State.CRIT)
@@ -1510,7 +1442,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         link = self.health['data'][1]['health']['hub1']
         for value, expected in [(150.0, api.State.WARN), (300.0, api.State.CRIT)]:
@@ -1534,7 +1465,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         self.connections['hubs'] *= 2
         self.assertIsNone(parsed(private_access.parse_connections, self.connections))
@@ -1553,7 +1483,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         with tempfile.TemporaryDirectory() as directory, patch.object(
                 agent, '_cache_dir', return_value=Path(directory)):
@@ -1576,7 +1505,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         self.connections['hubs'][0]['seq_num'] = 7
         for node in self.health['data']:
@@ -1596,7 +1524,6 @@ class PrivateAccessTests(unittest.TestCase):
 
         Output:
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
-
         """
         client = Mock()
         def get(path, params):
@@ -1609,7 +1536,6 @@ class PrivateAccessTests(unittest.TestCase):
 
             Output:
                 Mock API response; raises APIError for the endpoint deliberately denied by the test.
-
             """
             if path == agent.REGIONS_ENDPOINT:
                 return {'data': {'sites': {'federated_sites': []}}}
@@ -1873,7 +1799,15 @@ class IdentityProviderTests(unittest.TestCase):
                     self.assertEqual(list(idp.check_summary(section))[0].state, api.State.UNKNOWN)
 
     def test_unexpected_idp_structure_skips_discovery_without_api_warning(self):
-        """Skip unsupported IDP payloads while retaining healthy API coverage."""
+        """
+        Skip unsupported IDP payloads while retaining healthy API coverage.
+
+        Input:
+            An unexpected identity-provider response with valid data from other endpoints.
+
+        Output:
+            Discovery skips the unsupported payload without raising an API warning.
+        """
         with tempfile.TemporaryDirectory() as directory, patch.object(
                 agent, '_cache_dir', return_value=Path(directory)):
             client = agent.FortiSASEClient(agent.parse_arguments(

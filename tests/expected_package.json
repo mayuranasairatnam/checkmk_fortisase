@@ -1,0 +1,25 @@
+{
+  "name": "check_fortisase",
+  "title": "FortiSASE",
+  "files": {
+    "cmk_addons_plugins": [
+      "fortisase/LICENSE",
+      "fortisase/agent_based/fortisase_api.py",
+      "fortisase/agent_based/fortisase_bandwidth.py",
+      "fortisase/agent_based/fortisase_certificates.py",
+      "fortisase/agent_based/fortisase_idp.py",
+      "fortisase/agent_based/fortisase_license.py",
+      "fortisase/agent_based/fortisase_pop.py",
+      "fortisase/agent_based/fortisase_private_access.py",
+      "fortisase/agent_based/fortisase_swg.py",
+      "fortisase/agent_based/fortisase_vpn.py",
+      "fortisase/graphing/fortisase.py",
+      "fortisase/lib/common.py",
+      "fortisase/libexec/agent_fortisase",
+      "fortisase/rulesets/check_parameters.py",
+      "fortisase/rulesets/special_agent.py",
+      "fortisase/server_side_calls/fortisase.py"
+    ]
+  },
+  "executable": "fortisase/libexec/agent_fortisase"
+}

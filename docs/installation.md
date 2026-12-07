@@ -75,8 +75,6 @@ cmk -vI YOUR_HOST
 cmk -nv YOUR_HOST
 ```
 
-### Standalone agent check
-
 Run as the site user. The following prompts for a password without echoing it:
 
 ```sh
@@ -91,3 +89,10 @@ unset SASE_PASSWORD
 The prompt example uses Bash. `--debug` logs request paths and HTTP status codes
 to stderr. Stdout contains Checkmk sections and can include session/user data;
 keep captures private and sanitize them before sharing.
+
+## Existing rules and services
+
+After an upgrade, review each tenant's host and API rule. Keep the existing
+credentials if the account and permissions are unchanged. Activate changes,
+rescan the host and accept new services. Check **FortiSASE API** and confirm
+that missing resources were actually removed before deleting vanished services.
