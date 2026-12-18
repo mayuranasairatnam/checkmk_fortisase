@@ -24,9 +24,9 @@ Traffic rates are the final reported samples, not rates derived by Checkmk.
 | FortiSASE License | Licensed, used and free seats plus utilization; WARN from 90%, CRIT from 100% |
 | FortiSASE Identity Providers | Provider inventory and identity validation |
 | FortiSASE IDP &lt;provider&gt; | Domain/GUID, IDP and connector status, sync errors, devices, users, progress and sync age |
-| FortiSASE Private Access &lt;hub&gt; VPN Status | Configured hub tunnel status across reporting nodes |
-| FortiSASE Private Access &lt;hub&gt; Link Health | Link status and maximum latency, jitter and packet loss across reporting nodes |
-| FortiSASE Private Access &lt;hub&gt; BGP Status | Configured BGP neighbor state across reporting nodes |
+| FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; VPN Status | Configured hub tunnel status within the PoP |
+| FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; Link Health | Link status and maximum latency, jitter and packet loss within the PoP |
+| FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; BGP Status | Configured BGP neighbor state within the PoP |
 
 **FortiSASE SWG &lt;city&gt; (&lt;datacenter&gt;)** and
 **FortiSASE VPN &lt;city&gt; (&lt;datacenter&gt;)** are discovered from `data` region
@@ -131,20 +131,22 @@ the collector's FortiCloud OAuth credentials in Checkmk.
 See [authentication](authentication.md#troubleshooting) for access and
 failure behavior.
 
-Each configured hub produces three services:
+After upgrading from hub-only services, rediscover services, add the new items, remove vanished hub-only items and activate changes. Review rules that match exact service names.
 
-- `FortiSASE Private Access <Hub Name> VPN Status`
-- `FortiSASE Private Access <Hub Name> Link Health`
-- `FortiSASE Private Access <Hub Name> BGP Status`
+Each configured hub produces three services per reporting PoP:
 
-The item is `config.alias` from `/resource-api/v1/private-access/service-connections`.
+- `FortiSASE Private Access <Hub Name> <PoP> VPN Status`
+- `FortiSASE Private Access <Hub Name> <PoP> Link Health`
+- `FortiSASE Private Access <Hub Name> <PoP> BGP Status`
+
+The item combines the PoP label with `config.alias` from `/resource-api/v1/private-access/service-connections`.
 The plugin maps each hub sequence number to its health/tunnel key as
 `hub<seq_num>`; for example, `seq_num: 1` maps to `hub1`. It does not guess by
 array position or match unrelated tunnels.
 BGP neighbors are selected by the configured `config.bgp_peer_ip`.
 
 `/resource-api/v1/security/sdwan/health` returns records identified by node serial
-number. All reporting nodes contribute to each hub service; their identities and
+number. Only nodes at the selected PoP contribute to each hub service. Their identities and
 states appear in the check output. A down hub tunnel/link or a known BGP state
 other than Established produces CRIT, even if another node is healthy. Missing
 or unrecognized states produce UNKNOWN. Missing, duplicate or malformed hub/node
@@ -152,7 +154,7 @@ identities cannot produce healthy placeholder services. Failed hub provisioning
 also produces CRIT; unfinished/unrecognized provisioning states produce UNKNOWN.
 Unrelated down tunnels, including `default-ipsec`, are ignored.
 
-The plugin aggregates nodes per hub. Since 1.0.1, node labels are resolved by
+The plugin groups nodes by hub and PoP. Since 1.0.1, node labels are resolved by
 joining each health record's `primaryKey` to `device_sn` from
 `/resource-api/v1/admin/config?include_sites=true`. It reads `region_alias` and
 `pop_airport_name` to render city/datacenter labels such as `Zurich (zrh-g2)`
@@ -172,7 +174,7 @@ tenant configuration, invitations and credentials are omitted.
 The node metric counts received records, not expected infrastructure capacity;
 a node entirely omitted by the API cannot be identified as absent.
 
-Link measurements are the maximum valid value across reporting nodes. The
+Link measurements are the maximum valid value within the PoP. The
 Checkmk rule **FortiSASE Private Access Link Health** configures these upper
 levels; reaching a level triggers its state. These are plugin defaults, separate
 from FortiSASE's configured routing SLA:

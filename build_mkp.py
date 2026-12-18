@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 NAME = 'check_fortisase'
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 TITLE = 'FortiSASE'
 DESCRIPTION = 'FortiSASE HTTPS API monitoring: PoP bandwidth, SWG/VPN sessions, remote certificates, license seats, private-access hubs, identity providers and API health.'
 DOWNLOAD_URL = 'https://github.com/mayuranasairatnam/checkmk_fortisase/releases/latest'

@@ -96,40 +96,45 @@ def parse_regions(string_table):
             if len(aliases) == 1 and len(datacenters) <= 1}
 
 
+def hub_pop_services(connections, health, regions):
+    """
+    Group reporting nodes by PoP, falling back to the node serial when no label is available.
+
+    Input:
+        connections: Parsed hub inventory, or None.
+        health: Parsed node health keyed by serial number, or None.
+        regions: Optional mapping from node serial numbers to PoP labels.
+
+    Output:
+        Yields the item name, hub configuration and matching nodes for each hub and PoP.
+
+    """
+    groups = {}
+    for serial, node in (health or {}).items():
+        location = (regions or {}).get(serial, serial)
+        groups.setdefault(location, {})[serial] = node
+    for name, hub in (connections or {}).items():
+        for location, nodes in groups.items():
+            yield f'{name} {location}', hub, nodes
+
+
 def discover_private_access(section_fortisase_private_access_connections,
                             section_fortisase_private_access_health, section_fortisase_regions=None):
     """
-    Discover the three hub services from explicitly configured connections.
+    Discover private-access services for each configured hub and reporting PoP.
 
     Input:
         section_fortisase_private_access_connections: Parsed hub inventory, or None.
         section_fortisase_private_access_health: Parsed node health, or None.
-        section_fortisase_regions: Optional serial-to-city/datacenter mapping.
+        section_fortisase_regions: Optional mapping from node serial numbers to PoP labels.
 
     Output:
-        One Service per configured hub alias; no services for an absent or empty inventory.
+        Yields one Service per hub and PoP pair.
 
     """
-    for name in section_fortisase_private_access_connections or {}:
-        yield Service(item=name)
-
-
-def hub_nodes(item, connections, health):
-    """
-    Resolve a configured hub without inventing a node-to-region association.
-
-    Input:
-        item: Discovered hub alias.
-        connections: Parsed hub inventory, or None.
-        health: Parsed node health, or None.
-
-    Output:
-        Hub configuration and node records; (None, None) when the requested hub cannot be resolved.
-
-    """
-    if connections is None or item not in connections:
-        return None, None
-    return connections[item], health
+    for item, _, _ in hub_pop_services(section_fortisase_private_access_connections,
+                                       section_fortisase_private_access_health, section_fortisase_regions):
+        yield Service(item=item)
 
 
 def state_result(value, good, bad):
@@ -151,10 +156,10 @@ def state_result(value, good, bad):
 
 def evaluate(item, connections, health, kind, params=None, regions=None):
     """
-    Evaluate every reporting node and expose worst-case link measurements.
+    Evaluate each reporting node at this PoP and expose worst-case link measurements.
 
     Input:
-        item: Hub alias.
+        item: Hub alias and PoP label.
         connections: Parsed hub inventory.
         health: Parsed per-node health.
         kind: vpn, bgp or health evaluation.
@@ -165,8 +170,10 @@ def evaluate(item, connections, health, kind, params=None, regions=None):
         Per-node status results, reporting-node count and worst-case link metrics with threshold results.
 
     """
-    hub, nodes = hub_nodes(item, connections, health)
-    if hub is None or not nodes:
+    for candidate, hub, nodes in hub_pop_services(connections, health, regions):
+        if candidate == item:
+            break
+    else:
         yield Result(state=State.UNKNOWN, summary='Missing or invalid private-access hub/node data')
         return
     config_state = hub['state'].lower()
@@ -218,10 +225,10 @@ def evaluate(item, connections, health, kind, params=None, regions=None):
 def check_vpn(item, section_fortisase_private_access_connections, section_fortisase_private_access_health,
               section_fortisase_regions=None):
     """
-    Check only the configured hub tunnel on every reporting node.
+    Check only the configured hub tunnel on each reporting node at this PoP.
 
     Input:
-        item: Hub alias.
+        item: Hub alias and PoP label.
         section_fortisase_private_access_connections: Parsed hub inventory.
         section_fortisase_private_access_health: Parsed node health.
         section_fortisase_regions: Optional serial-to-city/datacenter mapping.
@@ -237,10 +244,10 @@ def check_vpn(item, section_fortisase_private_access_connections, section_fortis
 def check_bgp(item, section_fortisase_private_access_connections, section_fortisase_private_access_health,
               section_fortisase_regions=None):
     """
-    Check the configured BGP neighbor on every reporting node.
+    Check the configured BGP neighbor on each reporting node at this PoP.
 
     Input:
-        item: Hub alias.
+        item: Hub alias and PoP label.
         section_fortisase_private_access_connections: Parsed hub inventory.
         section_fortisase_private_access_health: Parsed node health.
         section_fortisase_regions: Optional serial-to-city/datacenter mapping.
@@ -259,7 +266,7 @@ def check_health(item, params, section_fortisase_private_access_connections,
     Check hub link status and configurable latency, jitter and loss thresholds.
 
     Input:
-        item: Hub alias.
+        item: Hub alias and PoP label.
         params: Configured upper latency, jitter and packet-loss thresholds.
         section_fortisase_private_access_connections: Parsed hub inventory.
         section_fortisase_private_access_health: Parsed node health.
