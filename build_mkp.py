@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 NAME = 'check_fortisase'
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 TITLE = 'FortiSASE'
 DESCRIPTION = 'FortiSASE HTTPS API monitoring: PoP bandwidth, SWG/VPN sessions, remote certificates, license seats, private-access hubs, identity providers and API health.'
 DOWNLOAD_URL = 'https://github.com/mayuranasairatnam/checkmk_fortisase/releases/latest'
@@ -59,7 +59,17 @@ def entry(archive, name, data, executable=False):
 
 
 def package_files():
-    """Map archive groups and member names to their source files."""
+    """
+    Map archive groups and member names to their source files.
+
+    Input:
+        Plugin files for FAMILY and the LICENSE file under ROOT.
+
+    Output:
+        A dictionary mapping the cmk_addons_plugins archive group to a sorted
+        mapping of archive member names to source file paths.
+
+    """
     folder = ROOT / 'cmk_addons_plugins'
     files = {}
     for path in (folder / FAMILY).rglob('*'):

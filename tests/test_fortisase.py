@@ -1365,7 +1365,7 @@ class PrivateAccessTests(unittest.TestCase):
         Output:
             Materialized check results and metrics evaluated from the current test fixtures.
         """
-        args = dict(item='Test Hub',
+        args = dict(item='Test Hub node-b',
                     section_fortisase_private_access_connections=parsed(
                         private_access.parse_connections, self.connections),
                     section_fortisase_private_access_health=parsed(private_access.parse_health, self.health))
@@ -1375,7 +1375,7 @@ class PrivateAccessTests(unittest.TestCase):
 
     def test_discovery_and_unrelated_down_tunnels(self):
         """
-        Discover the alias once and ignore tunnel/neighbor states of other hubs.
+        Discover each hub and PoP pair and ignore tunnel/neighbor states of other hubs.
 
         Input:
             self: Test case instance; mocked API responses and scenario data defined in the test.
@@ -1384,15 +1384,49 @@ class PrivateAccessTests(unittest.TestCase):
             None; assertions verify expected states, metrics or transport behavior and fail on regressions.
         """
         hubs = parsed(private_access.parse_connections, self.connections)
-        found = list(private_access.discover_private_access(hubs, None))
-        self.assertEqual([service.item for service in found], ['Test Hub'])
+        health = parsed(private_access.parse_health, self.health)
+        self.assertFalse(list(private_access.discover_private_access(hubs, None)))
+        found = list(private_access.discover_private_access(hubs, health))
+        self.assertEqual([service.item for service in found], ['Test Hub node-a', 'Test Hub node-b'])
         for kind in ('vpn', 'bgp', 'health'):
             with self.subTest(kind=kind):
                 results = self.results(kind)
                 self.assertTrue(all(r.state == api.State.OK for r in results if hasattr(r, 'state')))
-                self.assertEqual(metrics(results)['fortisase_private_access_nodes'], 2)
+                self.assertEqual(metrics(results)['fortisase_private_access_nodes'], 1)
         self.assertEqual(metrics(self.results('health'))['fortisase_private_access_latency'], 143.5)
         self.assertEqual(metrics(self.results('health'))['fortisase_private_access_packet_loss'], 0.0)
+
+    def test_pop_isolation(self):
+        """
+        Verify that failures and link measurements stay local to each PoP.
+
+        Input:
+            self: Test case with two reporting nodes and a shared hub.
+
+        Output:
+            None. Assertions cover separate services, grouped nodes and stale items.
+        """
+        hubs = parsed(private_access.parse_connections, self.connections)
+        self.health['data'][1]['health']['hub1']['latency'] = 161.6
+        self.health['data'][1]['vpnTunnel']['hub1'] = 'down'
+        self.health['data'][1]['bgpNeighbors']['192.0.2.254'] = 'Idle'
+        health = parsed(private_access.parse_health, self.health)
+        regions = {'node-a': 'Zurich (zrh-g2)', 'node-b': 'Bangalore (blr-f2)'}
+        items = [s.item for s in private_access.discover_private_access(hubs, health, regions)]
+        self.assertEqual(items, ['Test Hub Zurich (zrh-g2)', 'Test Hub Bangalore (blr-f2)'])
+        for kind in ('health', 'vpn', 'bgp'):
+            zurich, bangalore = [list(private_access.evaluate(item, hubs, health, kind, regions=regions))
+                                 for item in items]
+            self.assertTrue(all(r.state == api.State.OK for r in zurich if hasattr(r, 'state')))
+            self.assertIn(api.State.WARN if kind == 'health' else api.State.CRIT,
+                          [r.state for r in bangalore if hasattr(r, 'state')])
+            if kind == 'health':
+                self.assertEqual(metrics(zurich)['fortisase_private_access_latency'], 6.0)
+                self.assertEqual(metrics(bangalore)['fortisase_private_access_latency'], 161.6)
+        regions['node-b'] = regions['node-a']
+        self.assertEqual(len(list(private_access.discover_private_access(hubs, health, regions))), 1)
+        self.assertEqual(list(private_access.evaluate(items[1], hubs, health, 'vpn',
+                                                      regions=regions))[0].state, api.State.UNKNOWN)
 
     def test_one_failed_node_is_critical(self):
         """
@@ -1933,15 +1967,15 @@ class RegionAliasTests(unittest.TestCase):
         regions = parsed(private_access.parse_regions, agent.region_payload(self.config()))
         self.assertEqual(regions, {'node-a': 'Zurich (zrh-g2)', 'node-b': 'Bangalore (blr-f1)'})
         for kind in ('vpn', 'bgp', 'health'):
-            results = list(private_access.evaluate('Test Hub',
+            results = list(private_access.evaluate('Test Hub Zurich (zrh-g2)',
                 parsed(private_access.parse_connections, self.connections),
                 parsed(private_access.parse_health, self.health), kind, regions=regions))
             summaries = [r.summary for r in results if hasattr(r, 'state')]
             self.assertTrue(any(line.startswith('Zurich (zrh-g2):') for line in summaries))
-            self.assertTrue(any(line.startswith('Bangalore (blr-f1):') for line in summaries))
+            self.assertFalse(any(line.startswith('Bangalore (blr-f1):') for line in summaries))
             self.assertFalse(any('node-a' in line or 'node-b' in line for line in summaries))
             self.assertTrue(any('Node: node-a' in r.details for r in results if hasattr(r, 'details')))
-            kwargs = {'item': 'Test Hub', 'section_fortisase_private_access_connections':
+            kwargs = {'item': 'Test Hub Bangalore (blr-f1)', 'section_fortisase_private_access_connections':
                 parsed(private_access.parse_connections, self.connections),
                 'section_fortisase_private_access_health': parsed(private_access.parse_health, self.health),
                 'section_fortisase_regions': regions}
@@ -1961,7 +1995,7 @@ class RegionAliasTests(unittest.TestCase):
             UNKNOWN message prefixed by city/datacenter instead of serial number.
         """
         self.health['data'][0]['health']['hub1']['jitter'] = None
-        results = list(private_access.evaluate('Test Hub',
+        results = list(private_access.evaluate('Test Hub Zurich (zrh-g2)',
             parsed(private_access.parse_connections, self.connections),
             parsed(private_access.parse_health, self.health), 'health',
             regions={'node-a': 'Zurich (zrh-g2)'}))
@@ -1984,7 +2018,7 @@ class RegionAliasTests(unittest.TestCase):
         raw['data'].append({'device_sn': 'node-a', 'region_alias': 'Other', 'pop_airport_name': 'other-g1'})
         regions = parsed(private_access.parse_regions, raw)
         self.assertNotIn('node-a', regions)
-        results = list(private_access.evaluate('Test Hub',
+        results = list(private_access.evaluate('Test Hub node-a',
             parsed(private_access.parse_connections, self.connections),
             parsed(private_access.parse_health, self.health), 'vpn', regions=regions))
         self.assertTrue(any(getattr(r, 'summary', '').startswith('node-a:') for r in results))

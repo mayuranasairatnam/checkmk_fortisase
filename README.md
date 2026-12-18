@@ -6,7 +6,7 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.2**
+Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.3**
 
 Monitor FortiSASE through a native Checkmk special agent using FortiCloud OAuth.
 No agent needs to be installed on an appliance.
@@ -27,9 +27,9 @@ No agent needs to be installed on an appliance.
 | FortiSASE License | Licensed, used and free seats plus utilization; WARN from 90%, CRIT from 100% |
 | FortiSASE Identity Providers | Provider inventory and identity validation |
 | FortiSASE IDP &lt;provider&gt; | Domain/GUID, IDP and connector status, sync errors, devices, users, progress and sync age |
-| FortiSASE Private Access &lt;hub&gt; VPN Status | Configured hub tunnel status across reporting nodes |
-| FortiSASE Private Access &lt;hub&gt; Link Health | Link status and maximum latency, jitter and packet loss across reporting nodes |
-| FortiSASE Private Access &lt;hub&gt; BGP Status | Configured BGP neighbor state across reporting nodes |
+| FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; VPN Status | Configured hub tunnel status within the PoP |
+| FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; Link Health | Link status and maximum latency, jitter and packet loss within the PoP |
+| FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; BGP Status | Configured BGP neighbor state within the PoP |
 
 Location names use `city (datacenter)` when the API provides both identifiers.
 For example: `FortiSASE SWG Zurich (zrh-g2)`. The SSO certificate appears as
@@ -38,11 +38,11 @@ certificate is returned.
 
 InboundUser and Outbound rates are collected once per location in the VPN/SWG
 bandwidth service. SWG and VPN services retain their own session measurements.
-Only remote certificates are collected. Private-access services use hub aliases;
-link alert levels are configurable. Node summaries use city/datacenter labels
+Only remote certificates are collected. Private-access services use hub aliases and PoP labels.
+Link alert levels are configurable. Node summaries use city/datacenter labels
 from the site configuration, with raw identities retained in details.
 See the monitoring reference for node
-aggregation and the sequence-number mapping used in version 1.0.1.
+grouping and the sequence-number mapping.
 
 If the optional IDP endpoint returns `API response has an unexpected data structure`,
 the collector skips IDP service discovery without triggering an API warning.
