@@ -239,6 +239,9 @@ regression tests also cover the API responses and checks.
 
 ## Metric units
 
+Checkmk scales rates automatically in bit/s, kbit/s, Mbit/s or Gbit/s.
+Stored values remain in bit/s.
+
 Session totals are bytes. License and identity-provider inventories use
 counts. Certificate lifetime is in days. API duration and synchronization
 age are in seconds. Hub latency and jitter use milliseconds and loss uses

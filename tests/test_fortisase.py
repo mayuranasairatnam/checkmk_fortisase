@@ -625,10 +625,17 @@ class CheckTests(unittest.TestCase):
         user = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Zurich:InboundUser', 'data': [{'bps': 8000}]},
             {'name': 'Transmit:Zurich:InboundUser', 'data': [{'bps': 0}]}]})
+        for function in (pop.discover_pop, pop.check_pop):
+            self.assertIsNone(function.__defaults__)
         outbound = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Zurich:Outbound', 'data': [{'bps': 16000}]},
             {'name': 'Transmit:Zurich:Outbound', 'data': [{'bps': 24000}]}]})
-        kwargs = {'section_fortisase_bps_inbounduser': user, 'section_fortisase_bps_outbound': outbound}
+        kwargs = {
+            'section_fortisase_bps_inbounduser': user,
+            'section_fortisase_bps_outbound': outbound,
+            'section_fortisase_swg_sessions': None,
+            'section_fortisase_vpn_sessions': None,
+        }
         plugin = pop.check_plugin_fortisase_pop
         self.assertEqual([service.item for service in plugin.discovery_function(**kwargs)], ['Zurich'])
         self.assertEqual(plugin.service_name, 'FortiSASE VPN/SWG Bandwidth %s')
@@ -655,11 +662,11 @@ class CheckTests(unittest.TestCase):
         """
         outbound = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Doha:Outbound', 'data': [{'bps': 80}]}]})
-        self.assertEqual([service.item for service in pop.discover_pop(None, outbound)], ['Doha'])
-        results = list(pop.check_pop('Doha', None, outbound))
+        self.assertEqual([service.item for service in pop.discover_pop(None, outbound, None, None)], ['Doha'])
+        results = list(pop.check_pop('Doha', None, outbound, None, None))
         self.assertEqual(metrics(results), {'fortisase_outbound_bps_rx': 80})
         self.assertIn(api.State.UNKNOWN, [result.state for result in results if hasattr(result, 'state')])
-        self.assertEqual(list(pop.discover_pop(None, None)), [])
+        self.assertEqual(list(pop.discover_pop(None, None, None, None)), [])
 
     def test_pop_generic_samples_and_distinct_locations(self):
         """
@@ -673,8 +680,8 @@ class CheckTests(unittest.TestCase):
         """
         user = parsed(parse_traffic, {'data': [{'name': 'Zurich', 'data': [{'bps': 0}]}]})
         outbound = parsed(parse_traffic, {'data': [{'name': 'Doha', 'data': [{'bps': 80}]}]})
-        self.assertEqual([service.item for service in pop.discover_pop(user, outbound)], ['Doha', 'Zurich'])
-        results = list(pop.check_pop('Zurich', user, outbound))
+        self.assertEqual([service.item for service in pop.discover_pop(user, outbound, None, None)], ['Doha', 'Zurich'])
+        results = list(pop.check_pop('Zurich', user, outbound, None, None))
         self.assertEqual(metrics(results), {'fortisase_inbounduser_bps': 0})
 
 
@@ -720,13 +727,13 @@ class CheckTests(unittest.TestCase):
         """
         rates = parsed(parse_traffic, {'data': [
             {'name': 'Receive:Doha (Qatar) (G):InboundUser', 'data': [{'bps': 0}]}]})
-        self.assertEqual([service.item for service in pop.discover_pop(rates, rates)], ['Doha (Qatar) (G)'])
+        self.assertEqual([service.item for service in pop.discover_pop(rates, rates, None, None)], ['Doha (Qatar) (G)'])
         inventory = parsed(parse_sessions, {'data': [
             {'region': 'doh-g1', 'regionLabel': 'Doha (Qatar) (G)', 'data': []},
             {'region': 'doh-g2', 'regionLabel': 'Doha (Qatar) (G)', 'data': []}]})
         self.assertEqual([service.item for service in pop.discover_pop(rates, rates, inventory, inventory)],
                          ['Doha (doh-g1, doh-g2)'])
-        results = list(pop.check_pop('Doha (doh-g2)', rates, rates))
+        results = list(pop.check_pop('Doha (doh-g2)', rates, rates, None, None))
         self.assertEqual(results[0].state, api.State.UNKNOWN)
 
 
@@ -1047,6 +1054,7 @@ class CheckTests(unittest.TestCase):
         metrics_api = modules['cmk.graphing.v1.metrics']
         for name in ('Metric', 'Unit', 'DecimalNotation', 'IECNotation'):
             setattr(metrics_api, name, Declaration)
+        metrics_api.SINotation = type('SINotation', (Declaration,), {})
         metrics_api.Color = types.SimpleNamespace(**{name: name for name in (
             'BLUE', 'GREEN', 'ORANGE', 'PURPLE', 'YELLOW', 'LIGHT_GREEN', 'LIGHT_BLUE')})
         with patch.dict(sys.modules, modules):
@@ -1057,6 +1065,11 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(measurements), len(by_name))
         self.assertEqual(len(charts), len({chart.name for chart in charts}))
         self.assertIn('fortisase_api_duration', by_name)
+        self.assertIsInstance(catalog.RATE_UNIT.args[0], metrics_api.SINotation)
+        self.assertEqual(catalog.RATE_UNIT.args[0].args, ('bit/s',))
+        rates = catalog.graph_fortisase_session_throughput.simple_lines
+        for rate in rates:
+            self.assertIs(by_name[rate].unit, catalog.RATE_UNIT)
         for chart in charts:
             self.assertTrue(chart.simple_lines)
             for metric in chart.simple_lines:

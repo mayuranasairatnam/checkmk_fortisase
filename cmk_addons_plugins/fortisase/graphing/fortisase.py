@@ -3,9 +3,9 @@ Declare the monitoring units, metric catalog and charts for normalized FortiSASE
 """
 from cmk.graphing.v1 import Title
 from cmk.graphing.v1.graphs import Graph, MinimalRange
-from cmk.graphing.v1.metrics import Color, DecimalNotation, IECNotation, Metric, Unit
+from cmk.graphing.v1.metrics import Color, DecimalNotation, IECNotation, Metric, SINotation, Unit
 
-RATE_UNIT = Unit(DecimalNotation('bit/s'))
+RATE_UNIT = Unit(SINotation('bit/s'))
 OCTET_UNIT = Unit(IECNotation('B'))
 SESSION_UNIT = Unit(DecimalNotation(''))
 LIFETIME_UNIT = Unit(DecimalNotation('days'))

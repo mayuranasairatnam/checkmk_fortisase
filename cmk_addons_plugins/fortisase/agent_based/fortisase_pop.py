@@ -10,8 +10,8 @@ from ..lib.common import SessionSection, TrafficSection, bandwidth_locations, pa
 def discover_pop(
     section_fortisase_bps_inbounduser: TrafficSection | None,
     section_fortisase_bps_outbound: TrafficSection | None,
-    section_fortisase_swg_sessions: SessionSection | None = None,
-    section_fortisase_vpn_sessions: SessionSection | None = None,
+    section_fortisase_swg_sessions: SessionSection | None,
+    section_fortisase_vpn_sessions: SessionSection | None,
 ) -> DiscoveryResult:
     """
     Discover each reported PoP once across both regional traffic inventories.
@@ -77,8 +77,8 @@ def check_pop(
     item: str,
     section_fortisase_bps_inbounduser: TrafficSection | None,
     section_fortisase_bps_outbound: TrafficSection | None,
-    section_fortisase_swg_sessions: SessionSection | None = None,
-    section_fortisase_vpn_sessions: SessionSection | None = None,
+    section_fortisase_swg_sessions: SessionSection | None,
+    section_fortisase_vpn_sessions: SessionSection | None,
 ) -> CheckResult:
     """
     Evaluate shared user-access and outbound bandwidth for a single PoP.

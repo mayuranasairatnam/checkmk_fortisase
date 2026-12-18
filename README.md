@@ -6,7 +6,7 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.1**
+Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.2**
 
 Monitor FortiSASE through a native Checkmk special agent using FortiCloud OAuth.
 No agent needs to be installed on an appliance.
@@ -68,12 +68,10 @@ See [installation](docs/installation.md) for the exact fields and defaults,
 
 ## Compatibility and validation
 
-Supports Checkmk **2.4 and 2.5**. Python **3.11+** and `requests` are required.
-Traffic, session, certificate, license, private-access hub and identity-provider
-monitoring have been live-tested by the maintainer with FortiCloud API
-credentials and Checkmk, including service discovery. Automated regression
-tests additionally cover transport, token lifecycle, checks and reproducible
-packaging.
+- **Checkmk:** 2.4 and 2.5
+- **Requirements:** Python 3.11+ and `requests`.
+- **Compatibility:** The FortiCloud API credentials must grant access to the selected monitoring endpoints.
+- **Validation:** The plugin includes automated offline tests. The maintainer verified it in Checkmk using a real device or live service.
 
 ## Tested environments
 

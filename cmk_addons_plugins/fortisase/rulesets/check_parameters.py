@@ -5,7 +5,7 @@ from cmk.rulesets.v1 import Label, Title
 from cmk.rulesets.v1.form_specs import (
     DefaultValue, DictElement, Dictionary, Float, Integer, LevelDirection, SimpleLevels, SingleChoice, SingleChoiceElement, validators,
 )
-from cmk.rulesets.v1.rule_specs import CheckParameters, HostAndItemCondition, Topic
+from cmk.rulesets.v1.rule_specs import CheckParameters, Topic, HostAndItemCondition
 
 
 def certificate_form():
@@ -94,5 +94,5 @@ def idp_form():
 
 rule_spec_fortisase_idp = CheckParameters(
     name='fortisase_idp', title=Title('FortiSASE identity providers'),
-    topic=Topic.APPLICATIONS, parameter_form=idp_form,
+    topic=Topic.NETWORKING, parameter_form=idp_form,
     condition=HostAndItemCondition(item_title=Title('Identity provider')))
