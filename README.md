@@ -6,7 +6,7 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.3**
+Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.4**
 
 Monitor FortiSASE through a native Checkmk special agent using FortiCloud OAuth.
 No agent needs to be installed on an appliance.
@@ -15,6 +15,7 @@ No agent needs to be installed on an appliance.
 
 | Service | Measurements and alert levels |
 | --- | --- |
+| FortiSASE Version | Release and platform from `data.buildInfo`, e.g. `Release: 26.4.1, Platform: 7.4`. UNKNOWN if either value is missing. |
 | FortiSASE API | Successful resource queries, errors and collection duration; WARN for partial failure, CRIT for authentication or total collection failure |
 | FortiSASE SWG &lt;location&gt; | Session count and received/sent session bytes |
 | FortiSASE VPN &lt;location&gt; | Session count and received/sent session bytes |
@@ -24,7 +25,7 @@ No agent needs to be installed on an appliance.
 | FortiSASE FortiExtender Bandwidth &lt;region&gt; | FortiExtender receive/transmit or unclassified throughput |
 | FortiSASE FortiGate Bandwidth &lt;region&gt; | FortiGate receive/transmit or unclassified throughput |
 | FortiSASE Certificate &lt;certificate&gt; | Remaining lifetime; default WARN below 30 days, CRIT below 14 days |
-| FortiSASE License | Licensed, used and free seats plus utilization; WARN from 90%, CRIT from 100% |
+| FortiSASE License | FortiCare expiry date, licensed, used and free seats plus utilization, WARN from 90%, CRIT from 100% |
 | FortiSASE Identity Providers | Provider inventory and identity validation |
 | FortiSASE IDP &lt;provider&gt; | Domain/GUID, IDP and connector status, sync errors, devices, users, progress and sync age |
 | FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; VPN Status | Configured hub tunnel status within the PoP |
@@ -77,7 +78,7 @@ See [installation](docs/installation.md) for the exact fields and defaults,
 
 | Component | Tested versions |
 | --- | --- |
-| FortiSASE | 26.3.2 |
+| FortiSASE | 26.3.2 (7.4), 26.4.1 (7.4) |
 | Checkmk | 2.4, 2.5 |
 
 ## Documentation

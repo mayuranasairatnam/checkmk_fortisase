@@ -81,7 +81,7 @@ Run as the site user. The following prompts for a password without echoing it:
 read -r -s -p 'API password: ' SASE_PASSWORD
 printf '\n'
 printf '%s\n' "$SASE_PASSWORD" | \
-  ~/local/lib/python3/cmk_addons_plugins/fortisase/libexec/agent_fortisase \
+  ~/local/lib/python3/cmk_addons/plugins/fortisase/libexec/agent_fortisase \
   --api-id YOUR_API_ID --password-from-stdin --debug
 unset SASE_PASSWORD
 ```
@@ -96,3 +96,8 @@ After an upgrade, review each tenant's host and API rule. Keep the existing
 credentials if the account and permissions are unchanged. Activate changes,
 rescan the host and accept new services. Check **FortiSASE API** and confirm
 that missing resources were actually removed before deleting vanished services.
+
+## TLS certificate verification
+
+The `tls` rule defaults to **Verify certificate** (`verify`). Select
+**Skip certificate verification** (`skip`) only on a trusted test network.

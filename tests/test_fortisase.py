@@ -159,7 +159,7 @@ except ImportError:
             yield Metric(metric_name, value)
 
     api = types.ModuleType('cmk.agent_based.v2')
-    for name in ('AgentSection', 'CheckPlugin', 'Service'):
+    for name in ('HostLabel', 'AgentSection', 'CheckPlugin', 'Service'):
         setattr(api, name, Record)
     for name in ('CheckResult', 'DiscoveryResult', 'StringTable'):
         setattr(api, name, list)
@@ -407,23 +407,27 @@ class TransportTests(unittest.TestCase):
         Verify collect deduplicates and keeps partial results.
 
         Input:
-            Test fixtures and mocks defined by this test case.
+            None.
 
         Output:
-            None; assertions fail if the expected behavior is not met.
+            None. Assertions verify collection coverage including FortiCare licenses.
+
         """
         def get(endpoint, params):
             """
-            Simulate one failed endpoint while keeping other responses available.
+            Simulate resource queries including FortiCare contract data.
 
             Input:
-                Arguments supplied by the test fixtures or the check under test.
+                endpoint: Requested API endpoint.
+                params: Query parameters.
 
             Output:
-                JSON response, or APIError for the deliberately failed traffic type.
+                JSON response including FortiCare contracts, or APIError for failed traffic.
             """
             if params == {'type': 'FortiGate'}:
                 raise agent.APIError('API request failed (HTTP 403)')
+            if endpoint == agent.FORTICARE_ENDPOINT:
+                return {'data': {'contracts': []}}
             if endpoint == agent.REGIONS_ENDPOINT:
                 return {'data': {'sites': {'federated_sites': []}}}
             if endpoint == agent.IDP_ENDPOINT:
@@ -438,10 +442,10 @@ class TransportTests(unittest.TestCase):
         output = io.StringIO()
         with redirect_stdout(output):
             agent.collect(client)
-        self.assertEqual(client.get.call_count, 14)
+        self.assertEqual(client.get.call_count, 15)
         lines = output.getvalue().splitlines()
         report = json.loads(lines[-1])
-        self.assertEqual(report['successful'], 13)
+        self.assertEqual(report['successful'], 14)
         self.assertEqual(len(report['errors']), 1)
         self.assertIn('<<<fortisase_vpn_sessions:sep(0)>>>', lines)
         self.assertNotIn('<<<fortisase_bps_fortigate:sep(0)>>>', lines)
@@ -1102,18 +1106,18 @@ class CheckTests(unittest.TestCase):
         Verify all monitored resource groups are collected without querying schemas.
 
         Input:
-            The special agent's configured resource sections.
+            None.
 
         Output:
-            Fourteen resource groups including private-access health, region metadata and identity
-            providers.
+            None. Assertions verify collection coverage including FortiCare licenses.
+
         """
-        self.assertEqual(len(agent.SECTIONS), 14)
+        self.assertEqual(len(agent.SECTIONS), 15)
         self.assertEqual(set(path for path, _ in agent.SECTIONS.values()), {
             '/monitor-api/v1/traffic-history', '/monitor-api/v1/user/swg/sessions',
             '/monitor-api/v1/user/vpn/sessions',
             '/resource-api/v2/system/certificate/remote-certificates',
-            agent.SEATS_ENDPOINT, agent.CONNECTIONS_ENDPOINT, agent.HEALTH_ENDPOINT, agent.IDP_ENDPOINT, agent.REGIONS_ENDPOINT})
+            agent.FORTICARE_ENDPOINT, agent.SEATS_ENDPOINT, agent.CONNECTIONS_ENDPOINT, agent.HEALTH_ENDPOINT, agent.IDP_ENDPOINT, agent.REGIONS_ENDPOINT})
 
     def test_registration_names_are_unique_and_default_sections_exist(self):
         """
@@ -1176,6 +1180,62 @@ class LicenseTests(unittest.TestCase):
         self.assertEqual(results[0].state, api.State.OK)
         self.assertEqual(metrics(results), {'fortisase_license_seats': 50,
             'fortisase_license_used': 1, 'fortisase_license_free': 49, 'fortisase_license_usage': 2.0})
+
+    def test_denied_forticare_preserves_seats(self):
+        """
+        Verify that denied contract access leaves the seat section available.
+
+        Input:
+            None.
+
+        Output:
+            None. Assertions check seat output and API error reporting.
+
+        """
+        client = Mock()
+        client.get.side_effect = [seat_response(), agent.APIError('HTTP 403')]
+        sections = {key: agent.SECTIONS[key] for key in ('fortisase_license', 'fortisase_forticare')}
+        output = io.StringIO()
+        with patch.object(agent, 'SECTIONS', sections), redirect_stdout(output):
+            agent.collect(client)
+        lines = output.getvalue().splitlines()
+        self.assertIn('<<<fortisase_license:sep(0)>>>', lines)
+        self.assertNotIn('<<<fortisase_forticare:sep(0)>>>', lines)
+        report = json.loads(lines[-1])
+        self.assertEqual(report['successful'], 1)
+        self.assertIn(agent.FORTICARE_ENDPOINT, report['errors'][0])
+
+    def test_forticare_expiry(self):
+        """
+        Verify date selection, privacy and seat availability without valid expiry data.
+
+        Input:
+            None.
+
+        Output:
+            None. Assertions check upcoming and expired terms and missing dates.
+
+        """
+        seats = parsed(parse_license, seat_response())
+        raw = {'code': 200, 'data': {'contracts': [{'serialNumber': 'private', 'entitlement': [
+            {'terms': [{'endDate': date, 'contractNumber': 'private'}]}
+            for date in ('2025-01-01', '2027-11-02T06:48:48', '2027-11-02T06:48:48', '2028-01-01')
+        ]}]}}
+        dates = agent.monitoring_payload('fortisase_forticare', raw)
+        self.assertNotIn('private', json.dumps(dates))
+        self.assertEqual(len(dates['end_dates']), 3)
+        for year, expected in ((2026, '2027-11-02'), (2029, '2028-01-01')):
+            now = datetime(year, 1, 1, tzinfo=timezone.utc).timestamp()
+            with patch.object(license_check.time, 'time', return_value=now):
+                result = next(license_check.check_license(seats, dates))
+            self.assertIn('Expiry date: ' + expected, result.summary)
+        for missing in (None, {'end_dates': []}, {'end_dates': ['invalid']}):
+            results = list(license_check.check_license(seats, missing))
+            self.assertIn('Expiry date: unknown', results[0].summary)
+            self.assertEqual(metrics(results)['fortisase_license_seats'], 50)
+        self.assertEqual(list(license_check.discover_license(None, dates)), [])
+        with self.assertRaises(agent.APIError):
+            agent.monitoring_payload('fortisase_forticare', {'data': {'contracts': None}})
 
     def test_capacity_thresholds_full_and_overallocated(self):
         """
@@ -1284,15 +1344,16 @@ class LicenseTests(unittest.TestCase):
         Verify denied license request preserves other services.
 
         Input:
-            self: Test case instance; mocked API responses and scenario data defined in the test.
+            None.
 
         Output:
-            None; assertions verify expected states, metrics or transport behavior and fail on regressions.
+            None. Assertions verify collection coverage including FortiCare licenses.
+
         """
         client = Mock()
         def get(path, params):
             """
-            Get.
+            Simulate resource queries including FortiCare contract data.
 
             Input:
                 path: Requested resource API path.
@@ -1301,6 +1362,8 @@ class LicenseTests(unittest.TestCase):
             Output:
                 Mock API response; raises APIError for the endpoint deliberately denied by the test.
             """
+            if path == agent.FORTICARE_ENDPOINT:
+                return {'data': {'contracts': []}}
             if path == agent.REGIONS_ENDPOINT:
                 return {'data': {'sites': {'federated_sites': []}}}
             if path == agent.IDP_ENDPOINT:
@@ -1316,8 +1379,8 @@ class LicenseTests(unittest.TestCase):
             agent.collect(client)
         lines = output.getvalue().splitlines()
         report = json.loads(lines[-1])
-        self.assertEqual(report['successful'], 13)
-        self.assertEqual(report['total'], 14)
+        self.assertEqual(report['successful'], 14)
+        self.assertEqual(report['total'], 15)
         self.assertNotIn('<<<fortisase_license:sep(0)>>>', lines)
         self.assertIn('<<<fortisase_swg_sessions:sep(0)>>>', lines)
 
@@ -1567,15 +1630,16 @@ class PrivateAccessTests(unittest.TestCase):
         Keep other services and API diagnostics when private-access access is denied.
 
         Input:
-            self: Test case instance; mocked API responses and scenario data defined in the test.
+            None.
 
         Output:
-            None; assertions verify expected states, metrics or transport behavior and fail on regressions.
+            None. Assertions verify collection coverage including FortiCare licenses.
+
         """
         client = Mock()
         def get(path, params):
             """
-            Get.
+            Simulate resource queries including FortiCare contract data.
 
             Input:
                 path: Requested resource API path.
@@ -1584,6 +1648,8 @@ class PrivateAccessTests(unittest.TestCase):
             Output:
                 Mock API response; raises APIError for the endpoint deliberately denied by the test.
             """
+            if path == agent.FORTICARE_ENDPOINT:
+                return {'data': {'contracts': []}}
             if path == agent.REGIONS_ENDPOINT:
                 return {'data': {'sites': {'federated_sites': []}}}
             if path == agent.IDP_ENDPOINT:
@@ -1599,7 +1665,7 @@ class PrivateAccessTests(unittest.TestCase):
             agent.collect(client)
         lines = output.getvalue().splitlines()
         report = json.loads(lines[-1])
-        self.assertEqual((report['successful'], report['total']), (12, 14))
+        self.assertEqual((report['successful'], report['total']), (13, 15))
         self.assertEqual(len(report['errors']), 2)
         self.assertIn('<<<fortisase_license:sep(0)>>>', lines)
 
@@ -1885,22 +1951,26 @@ class IdentityProviderTests(unittest.TestCase):
         Isolate a denied IDP endpoint from existing monitoring services.
 
         Input:
-            Collector fixture returning HTTP 403 only for the IDP API.
+            None.
 
         Output:
-            Twelve successful queries, one API error and preserved session sections.
+            None. Assertions verify collection coverage including FortiCare licenses.
+
         """
         client = Mock()
         def get(path, params):
             """
-            Return supported envelopes for all resources except IDP.
+            Simulate resource queries including FortiCare contract data.
 
             Input:
-                path: Resource endpoint; params: Optional traffic query.
+                path: Resource endpoint.
+                params: Optional traffic query.
 
             Output:
                 Successful fixture or APIError for the deliberately denied endpoint.
             """
+            if path == agent.FORTICARE_ENDPOINT:
+                return {'data': {'contracts': []}}
             if path == agent.REGIONS_ENDPOINT:
                 return {'data': {'sites': {'federated_sites': []}}}
             if path == agent.IDP_ENDPOINT:
@@ -1916,7 +1986,7 @@ class IdentityProviderTests(unittest.TestCase):
             agent.collect(client)
         lines = output.getvalue().splitlines()
         report = json.loads(lines[-1])
-        self.assertEqual((report['successful'], report['total']), (13, 14))
+        self.assertEqual((report['successful'], report['total']), (14, 15))
         self.assertEqual(len(report['errors']), 1)
         self.assertIn('<<<fortisase_vpn_sessions:sep(0)>>>', lines)
 
@@ -2052,27 +2122,120 @@ class RegionAliasTests(unittest.TestCase):
             with self.assertRaises(agent.APIError):
                 agent.region_payload({'data': {'sites': []}})
 
+    def test_version_host_labels(self):
+        """
+        Verify that available versions supplement the three existing host labels.
+
+        Input:
+            None.
+
+        Output:
+            None. Assertions check each version independently and omit missing values.
+
+        """
+        base = {'cmk/vendor': 'fortinet', 'fortinet/product': 'fortisase', 'fortinet/deployment': 'cloud'}
+        for section, expected in (
+            ({'releaseVersion': '26.4.1', 'platformVersion': '7.4'},
+             {'fortinet/version': '26.4.1', 'fortinet/platform_version': '7.4'}),
+            ({'releaseVersion': '26.4.1'}, {'fortinet/version': '26.4.1'}),
+            ({'platformVersion': '7.4'}, {'fortinet/platform_version': '7.4'}),
+            ({'releaseVersion': None, 'platformVersion': ' '}, {}),
+        ):
+            with patch.object(status, 'HostLabel') as label:
+                list(status.host_labels_fortisase(section))
+                self.assertEqual(dict(call.args for call in label.call_args_list), {**base, **expected})
+
+    def test_build_info_versions(self):
+        """
+        Verify the FortiSASE release label and major/minor fields from admin config.
+
+        Input:
+            None.
+
+        Output:
+            None. Assertions verify the request, one combined service, both versions and invalid build fields.
+
+        """
+        build = {'PLATFORM': {'CONFIG_BUILD_LABEL': '26.4.1-03'},
+                 'CONFIG': {'CONFIG_MAJOR_NUM': 7, 'CONFIG_MINOR_NUM': 4, 'CONFIG_PATCH_NUM': 13}}
+        raw = {'data': {'sites': {}, 'buildInfo': build, 'state': {'version': 'v7.4.13'},
+                        'version': {'data': {'version': '26.4.48 (eu-west-3)'}}}}
+        client = Mock()
+        client.get.return_value = raw
+        output = io.StringIO()
+        with patch.object(agent, 'SECTIONS', {'fortisase_regions': agent.SECTIONS['fortisase_regions']}), \
+                redirect_stdout(output):
+            agent.collect(client)
+        report = json.loads(output.getvalue().splitlines()[-1])
+        plugin = status.check_plugin_fortisase_version
+        self.assertEqual(plugin.service_name, 'FortiSASE Version')
+        self.assertEqual(len(list(status.discover_api(report))), 1)
+        result, = status.check_version(report)
+        self.assertEqual(result.state, api.State.OK)
+        self.assertEqual(result.summary, 'Release: 26.4.1, Platform: 7.4')
+        self.assertNotIn('CONFIG_', output.getvalue())
+        client.get.assert_called_once_with(agent.REGIONS_ENDPOINT, {
+            'include_sites': 'true', 'include_build_info': 'true'})
+        build['PLATFORM']['CONFIG_BUILD_LABEL'] = 'invalid'
+        self.assertEqual(agent.build_versions(raw), {'platformVersion': '7.4'})
+        build['CONFIG']['CONFIG_MINOR_NUM'] = False
+        self.assertEqual(agent.build_versions(raw), {})
+
+    def test_missing_build_info(self):
+        """
+        Ignore unrelated version fields when build metadata is missing.
+
+        Input:
+            None.
+
+        Output:
+            None. Assertions verify unchanged API coverage and visible partial data with UNKNOWN status.
+
+        """
+        client = Mock()
+        client.get.return_value = {'data': {'sites': {}, 'releaseVersion': '26.4.1',
+                                            'platformVersion': '7.4', 'sase_version': '26.4.1'}}
+        output = io.StringIO()
+        with patch.object(agent, 'SECTIONS', {'fortisase_regions': agent.SECTIONS['fortisase_regions']}), \
+                redirect_stdout(output):
+            agent.collect(client)
+        report = json.loads(output.getvalue().splitlines()[-1])
+        self.assertEqual(set(report), {'successful', 'total', 'duration', 'errors'})
+        self.assertEqual(report['successful'], 1)
+        for section, summary in (
+            (report, 'Release: unavailable, Platform: unavailable'),
+            ({'releaseVersion': '26.4.1'}, 'Release: 26.4.1, Platform: unavailable'),
+            ({'platformVersion': '7.4'}, 'Release: unavailable, Platform: 7.4'),
+        ):
+            result, = status.check_version(section)
+            self.assertEqual(result.state, api.State.UNKNOWN)
+            self.assertEqual(result.summary, summary)
+
     def test_denied_region_query_preserves_private_access_sections(self):
         """
         Isolate missing naming metadata from existing hub monitoring data.
 
         Input:
-            HTTP 403 for admin/config while hub and health endpoints succeed.
+            None.
 
         Output:
-            API warning data, preserved private-access sections and no region section.
+            None. Assertions verify collection coverage including FortiCare licenses.
+
         """
         client = Mock()
         def get(path, params):
             """
-            Return valid fixtures except for the deliberately denied config endpoint.
+            Simulate resource queries including FortiCare contract data.
 
             Input:
-                path: Requested endpoint; params: Optional query parameters.
+                path: Requested endpoint.
+                params: Optional query parameters.
 
             Output:
                 API fixture or APIError for unavailable region metadata.
             """
+            if path == agent.FORTICARE_ENDPOINT:
+                return {'data': {'contracts': []}}
             if path == agent.REGIONS_ENDPOINT:
                 raise agent.APIError('API request failed (HTTP 403)')
             if path == agent.CONNECTIONS_ENDPOINT:
@@ -2090,7 +2253,7 @@ class RegionAliasTests(unittest.TestCase):
             agent.collect(client)
         lines = output.getvalue().splitlines()
         report = json.loads(lines[-1])
-        self.assertEqual((report['successful'], report['total']), (13, 14))
+        self.assertEqual((report['successful'], report['total']), (14, 15))
         self.assertNotIn('<<<fortisase_regions:sep(0)>>>', lines)
         self.assertIn('<<<fortisase_private_access_health:sep(0)>>>', lines)
 

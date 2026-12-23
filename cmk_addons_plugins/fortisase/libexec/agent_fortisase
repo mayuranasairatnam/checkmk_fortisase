@@ -3,6 +3,7 @@
 Collect FortiSASE traffic, sessions and certificates using FortiCloud OAuth.
 """
 import argparse
+import re
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -21,6 +22,7 @@ AUTH_URL = 'https://customerapiauth.fortinet.com/api/v1/oauth/token/'
 DEFAULT_BASE_URL = 'https://portal.prod.fortisase.com'
 CLIENT_ID = 'FortiSASE'
 EXPIRY_SKEW = 60
+FORTICARE_ENDPOINT = '/resource-api/v2/system/licenses/forticare-licenses'
 SEATS_ENDPOINT = '/endpoint/fct/api/public/v1/sase_to_ems/cloud/fortiguard_cloud_vpn/get_seats'
 CONNECTIONS_ENDPOINT = '/resource-api/v1/private-access/service-connections'
 IDP_ENDPOINT = '/endpoint/fct/api/public/v1/sase_to_ems/idps/index'
@@ -34,8 +36,9 @@ SECTIONS = {
     'fortisase_vpn_sessions': ('/monitor-api/v1/user/vpn/sessions', None),
     'fortisase_remote_certificate': ('/resource-api/v2/system/certificate/remote-certificates', None),
     'fortisase_license': (SEATS_ENDPOINT, None),
+    'fortisase_forticare': (FORTICARE_ENDPOINT, None),
     'fortisase_idp': (IDP_ENDPOINT, None),
-    'fortisase_regions': (REGIONS_ENDPOINT, {'include_sites': 'true'}),
+    'fortisase_regions': (REGIONS_ENDPOINT, {'include_sites': 'true', 'include_build_info': 'true'}),
     'fortisase_private_access_connections': (CONNECTIONS_ENDPOINT, None),
     'fortisase_private_access_health': (HEALTH_ENDPOINT, None),
 }
@@ -353,14 +356,14 @@ class FortiSASEClient:
 
     def get(self, endpoint, params=None):
         """
-        Fetch and validate a portal resource with one retry after HTTP 401.
+        Validate portal responses including FortiCare objects and retry once after HTTP 401.
 
         Input:
             endpoint: Portal API endpoint path.
             params: Validated Checkmk rule parameters or API query parameters.
 
         Output:
-            Decoded JSON response, memoized per endpoint and query; raises APIError on failure.
+            Decoded JSON response cached per endpoint and query. Raises APIError on failure.
 
         """
         key = endpoint + json.dumps(params, sort_keys=True)
@@ -391,7 +394,7 @@ class FortiSASEClient:
                 data = {**data, 'data': []}
                 payload = data['data']
             expected = (dict,) if endpoint == SEATS_ENDPOINT else (list,)
-        elif endpoint == REGIONS_ENDPOINT:
+        elif endpoint in (REGIONS_ENDPOINT, FORTICARE_ENDPOINT):
             expected = (dict,)
         else:
             expected = (dict, list) if endpoint.endswith('traffic-history') else (list,)
@@ -439,14 +442,14 @@ def region_payload(data):
 
 def monitoring_payload(name, data):
     """
-    Select monitoring fields without exporting unrelated response configuration.
+    Select monitoring fields including FortiCare end dates without exporting contract identifiers.
 
     Input:
         name: Agent section identifier.
         data: Validated API response envelope.
 
     Output:
-        Whitelisted monitoring payload, or the original envelope for established sections.
+        Filtered monitoring data or the original envelope for established sections.
 
     """
     if name == 'fortisase_regions':
@@ -486,6 +489,18 @@ def monitoring_payload(name, data):
                 provider[key] = {field: value.get(field) for field in fields} if isinstance(value, dict) else value
             providers.append(provider)
         return {'result': {'retval': 1}, 'data': providers}
+    if name == 'fortisase_forticare':
+        rows = [data.get('data')]
+        for field in ('contracts', 'entitlement', 'terms'):
+            children = []
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get(field), list):
+                    raise APIError('Invalid FortiCare contract response')
+                children.extend(row[field])
+            rows = children
+        if any(not isinstance(term, dict) or not isinstance(term.get('endDate'), str) for term in rows):
+            raise APIError('Invalid FortiCare term expiry')
+        return {'end_dates': sorted({term['endDate'] for term in rows})}
     if name == 'fortisase_license':
         payload = data.get('data')
         result = data.get('result')
@@ -513,15 +528,45 @@ def emit(name, data):
     print(json.dumps(data, separators=(',', ':')))
 
 
+def build_versions(data):
+    """
+    Extract the release and platform versions solely from FortiSASE buildInfo.
+
+    Input:
+        data: Admin configuration response containing optional build metadata.
+
+    Output:
+        Dictionary containing only valid release and platform versions.
+
+    """
+    payload = data.get('data')
+    build = payload.get('buildInfo') if isinstance(payload, dict) else None
+    if not isinstance(build, dict):
+        return {}
+    versions = {}
+    platform = build.get('PLATFORM')
+    label = platform.get('CONFIG_BUILD_LABEL') if isinstance(platform, dict) else None
+    if isinstance(label, str):
+        match = re.fullmatch(r'([0-9]+[.][0-9]+[.][0-9]+)(?:-[0-9]+)?', label.strip())
+        if match:
+            versions['releaseVersion'] = match.group(1)
+    config = build.get('CONFIG')
+    if isinstance(config, dict):
+        major, minor = config.get('CONFIG_MAJOR_NUM'), config.get('CONFIG_MINOR_NUM')
+        if all(type(part) is int and part >= 0 for part in (major, minor)):
+            versions['platformVersion'] = f'{major}.{minor}'
+    return versions
+
+
 def collect(client):
     """
-    Collect unique endpoints while preserving successful partial results.
+    Collect resources and report available versions from buildInfo.
 
     Input:
         client: Authenticated API client used to collect FortiSASE resources.
 
     Output:
-        None; emits successful resource sections and an API status section with coverage and errors.
+        None. Emits resource sections and API status with coverage, errors and version availability.
 
     """
     started = time.monotonic()
@@ -538,7 +583,10 @@ def collect(client):
             key = endpoint + json.dumps(params, sort_keys=True)
             if key not in responses:
                 try:
-                    responses[key] = monitoring_payload(name, client.get(endpoint, params))
+                    raw = client.get(endpoint, params)
+                    if endpoint == REGIONS_ENDPOINT:
+                        status.update(build_versions(raw))
+                    responses[key] = monitoring_payload(name, raw)
                     status['successful'] += 1
                 except APIError as error:
                     responses[key] = None

@@ -8,10 +8,20 @@ Services report traffic, sessions, certificates, license seats, private-access
 hub health and identity-provider status.
 Traffic rates are the final reported samples, not rates derived by Checkmk.
 
+## Host labels
+
+Discovery adds `cmk/vendor:fortinet`, `fortinet/product:fortisase` and `fortinet/deployment:cloud`.
+When available, the release adds `fortinet/version:26.4.1` and the platform adds
+`fortinet/platform_version:7.4`. These example values come from the same build metadata as the version service.
+The release drops the numeric revision suffix from `PLATFORM.CONFIG_BUILD_LABEL`.
+The platform combines `CONFIG.CONFIG_MAJOR_NUM` and `CONFIG.CONFIG_MINOR_NUM`.
+After upgrading, rescan the host and replace the two previous version services with `FortiSASE Version`.
+
 ## Monitoring scope and services
 
 | Service | Measurements and alert levels |
 | --- | --- |
+| FortiSASE Version | Release and platform from `data.buildInfo`, e.g. `Release: 26.4.1, Platform: 7.4`. UNKNOWN if either value is missing. |
 | FortiSASE API | Successful resource queries, errors and collection duration; WARN for partial failure, CRIT for authentication or total collection failure |
 | FortiSASE SWG &lt;location&gt; | Session count and received/sent session bytes |
 | FortiSASE VPN &lt;location&gt; | Session count and received/sent session bytes |
@@ -21,7 +31,7 @@ Traffic rates are the final reported samples, not rates derived by Checkmk.
 | FortiSASE FortiExtender Bandwidth &lt;region&gt; | FortiExtender receive/transmit or unclassified throughput |
 | FortiSASE FortiGate Bandwidth &lt;region&gt; | FortiGate receive/transmit or unclassified throughput |
 | FortiSASE Certificate &lt;certificate&gt; | Remaining lifetime; default WARN below 30 days, CRIT below 14 days |
-| FortiSASE License | Licensed, used and free seats plus utilization; WARN from 90%, CRIT from 100% |
+| FortiSASE License | FortiCare expiry date, licensed, used and free seats plus utilization, WARN from 90%, CRIT from 100% |
 | FortiSASE Identity Providers | Provider inventory and identity validation |
 | FortiSASE IDP &lt;provider&gt; | Domain/GUID, IDP and connector status, sync errors, devices, users, progress and sync age |
 | FortiSASE Private Access &lt;hub&gt; &lt;PoP&gt; VPN Status | Configured hub tunnel status within the PoP |
@@ -106,7 +116,12 @@ not create placeholder services.
 **FortiSASE Certificate Expiry**: WARN below 30 days and CRIT below 14 days by
 default, including expired certificates. Levels can be disabled in the rule.
 
-**FortiSASE License** monitors the EMS-backed seat allocation returned by
+**FortiSASE License** shows the next UTC expiry date from
+`/resource-api/v2/system/licenses/forticare-licenses` across all contract terms.
+If all terms have expired, it shows the latest past date. Missing or invalid
+dates appear as `unknown`. The date does not change the seat utilization state.
+
+The service monitors the EMS-backed seat allocation returned by
 `/endpoint/fct/api/public/v1/sase_to_ems/cloud/fortiguard_cloud_vpn/get_seats`.
 It is discovered when the seat section is returned. A successful response must
 contain `result.retval: 1` and non-negative integer `data.seats` and `data.used`
@@ -156,7 +171,7 @@ Unrelated down tunnels, including `default-ipsec`, are ignored.
 
 The plugin groups nodes by hub and PoP. Since 1.0.1, node labels are resolved by
 joining each health record's `primaryKey` to `device_sn` from
-`/resource-api/v1/admin/config?include_sites=true`. It reads `region_alias` and
+`/resource-api/v1/admin/config?include_sites=true&include_build_info=true`. It reads `region_alias` and
 `pop_airport_name` to render city/datacenter labels such as `Zurich (zrh-g2)`
 and `Bangalore (blr-f1)`. The code comes from the API; for example, metadata
 reporting `blr-f2` renders `Bangalore (blr-f2)` without rewriting it to `blr-f1`.
