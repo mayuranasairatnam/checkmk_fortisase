@@ -3,6 +3,7 @@ Declare the monitoring units, metric catalog and charts for normalized FortiSASE
 """
 from cmk.graphing.v1 import Title
 from cmk.graphing.v1.graphs import Graph, MinimalRange
+from cmk.graphing.v1.perfometers import Bidirectional, Closed, FocusRange, Open, Perfometer
 from cmk.graphing.v1.metrics import Color, DecimalNotation, IECNotation, Metric, SINotation, Unit
 
 RATE_UNIT = Unit(SINotation('bit/s'))
@@ -100,3 +101,73 @@ metric_idp_sync_age = catalog_metric('fortisase_idp_sync_age', 'Time since succe
 graph_idp_counts = catalog_graph('fortisase_idp_counts', 'Identity provider devices and users', 'fortisase_idp_devices', 'fortisase_idp_users')
 graph_idp_sync_progress = catalog_graph('fortisase_idp_sync_progress', 'Identity provider synchronization progress', 'fortisase_idp_sync_progress')
 graph_idp_sync_age = catalog_graph('fortisase_idp_sync_age', 'Identity provider synchronization age', 'fortisase_idp_sync_age')
+
+perfometer_fortisase_license_usage = Perfometer(
+    name="fortisase_license_usage", focus_range=FocusRange(Closed(0), Closed(100)), segments=["fortisase_license_usage"],
+)
+perfometer_fortisase_cert_days_remaining = Perfometer(
+    name="fortisase_cert_days_remaining", focus_range=FocusRange(Open(0), Open(365)), segments=["fortisase_cert_days_remaining"],
+)
+perfometer_fortisase_api_duration = Perfometer(
+    name="fortisase_api_duration", focus_range=FocusRange(Closed(0), Open(10)), segments=["fortisase_api_duration"],
+)
+perfometer_fortisase_idp_sync_progress = Perfometer(
+    name="fortisase_idp_sync_progress", focus_range=FocusRange(Closed(0), Closed(100)), segments=["fortisase_idp_sync_progress"],
+)
+perfometer_fortisase_idp_sync_age = Perfometer(
+    name="fortisase_idp_sync_age", focus_range=FocusRange(Closed(0), Open(3600)), segments=["fortisase_idp_sync_age"],
+)
+perfometer_fortisase_sessions = Perfometer(
+    name="fortisase_sessions", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_sessions"],
+)
+perfometer_fortisase_bps_rx_pair = Bidirectional(
+    name="fortisase_bps_rx_pair",
+    left=Perfometer(name="fortisase_bps_rx_pair_left", focus_range=FocusRange(Closed(0), Open(1000000)),
+                    segments=["fortisase_bps_rx"]),
+    right=Perfometer(name="fortisase_bps_rx_pair_right", focus_range=FocusRange(Closed(0), Open(1000000)),
+                     segments=["fortisase_bps_tx"]),
+)
+perfometer_fortisase_bps = Perfometer(
+    name="fortisase_bps", focus_range=FocusRange(Closed(0), Open(1000000)), segments=["fortisase_bps"],
+)
+perfometer_fortisase_inbounduser_bps_rx_pair = Bidirectional(
+    name="fortisase_inbounduser_bps_rx_pair",
+    left=Perfometer(name="fortisase_inbounduser_bps_rx_pair_left", focus_range=FocusRange(Closed(0), Open(1000000)),
+                    segments=["fortisase_inbounduser_bps_rx"]),
+    right=Perfometer(name="fortisase_inbounduser_bps_rx_pair_right", focus_range=FocusRange(Closed(0), Open(1000000)),
+                     segments=["fortisase_inbounduser_bps_tx"]),
+)
+perfometer_fortisase_outbound_bps_rx_pair = Bidirectional(
+    name="fortisase_outbound_bps_rx_pair",
+    left=Perfometer(name="fortisase_outbound_bps_rx_pair_left", focus_range=FocusRange(Closed(0), Open(1000000)),
+                    segments=["fortisase_outbound_bps_rx"]),
+    right=Perfometer(name="fortisase_outbound_bps_rx_pair_right", focus_range=FocusRange(Closed(0), Open(1000000)),
+                     segments=["fortisase_outbound_bps_tx"]),
+)
+perfometer_fortisase_inbounduser_bps = Perfometer(
+    name="fortisase_inbounduser_bps", focus_range=FocusRange(Closed(0), Open(1000000)), segments=["fortisase_inbounduser_bps"],
+)
+perfometer_fortisase_outbound_bps = Perfometer(
+    name="fortisase_outbound_bps", focus_range=FocusRange(Closed(0), Open(1000000)), segments=["fortisase_outbound_bps"],
+)
+perfometer_fortisase_private_access_latency = Perfometer(
+    name="fortisase_private_access_latency", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_private_access_latency"],
+)
+perfometer_fortisase_private_access_jitter = Perfometer(
+    name="fortisase_private_access_jitter", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_private_access_jitter"],
+)
+perfometer_fortisase_private_access_packet_loss = Perfometer(
+    name="fortisase_private_access_packet_loss", focus_range=FocusRange(Closed(0), Closed(100)), segments=["fortisase_private_access_packet_loss"],
+)
+perfometer_fortisase_private_access_nodes = Perfometer(
+    name="fortisase_private_access_nodes", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_private_access_nodes"],
+)
+perfometer_fortisase_idp_count = Perfometer(
+    name="fortisase_idp_count", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_idp_count"],
+)
+perfometer_fortisase_idp_devices = Perfometer(
+    name="fortisase_idp_devices", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_idp_devices"],
+)
+perfometer_fortisase_idp_users = Perfometer(
+    name="fortisase_idp_users", focus_range=FocusRange(Closed(0), Open(100)), segments=["fortisase_idp_users"],
+)

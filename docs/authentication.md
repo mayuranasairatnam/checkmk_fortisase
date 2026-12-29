@@ -46,7 +46,7 @@ Monitoring paths below are relative to `https://portal.prod.fortisase.com`.
 | License seats | `/endpoint/fct/api/public/v1/sase_to_ems/cloud/fortiguard_cloud_vpn/get_seats` |
 | Identity providers | `/endpoint/fct/api/public/v1/sase_to_ems/idps/index` |
 
-## Error handling and password protection
+## Error handling and credential protection
 
 Protect the token cache and redact session data from diagnostic output.
 The agent retries a portal request once after HTTP 401.

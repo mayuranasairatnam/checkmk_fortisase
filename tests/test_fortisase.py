@@ -1018,16 +1018,18 @@ class CheckTests(unittest.TestCase):
 
     def test_graph_catalog_resolves_metric_series_with_consistent_units(self):
         """
-        Verify every exported chart references declared metrics of one unit family.
+        Load Perf-O-Meters and check each chart for consistent metric units.
 
         Input:
-            The graphing module loaded against small public-API record doubles.
+            None.
 
         Output:
-            Unique metric/graph identifiers and complete, unit-consistent chart series.
+            None. Checks unique identifiers and unit-consistent chart series.
+
         """
         modules = {name: types.ModuleType(name) for name in (
             'cmk.graphing.v1', 'cmk.graphing.v1.graphs', 'cmk.graphing.v1.metrics')}
+        modules['cmk.graphing.v1.perfometers'] = Mock()
         modules['cmk.graphing.v1'].Title = str
         class Declaration:
             """

@@ -291,6 +291,13 @@ bandwidth, license seats and utilization. Private-access graphs show latency,
 jitter and loss. IDP graphs show user and device counts, synchronization
 progress and age. Certificate lifetime and API duration are individual metrics.
 
+## Perf-O-Meters
+
+Service views include Perf-O-Meters for seat usage, certificate lifetime, collection duration, sync progress and age, sessions, traffic rates, private access quality and identity provider counts.
+Checkmk selects a matching display from the metrics reported by each service.
+The focus range controls the scale and does not change alert thresholds.
+Traffic displays show incoming traffic on the left and outgoing traffic on the right.
+
 ## Troubleshooting
 
 **FortiSASE API** is discovered whenever its status section exists. It reports

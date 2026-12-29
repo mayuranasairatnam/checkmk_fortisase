@@ -6,10 +6,10 @@
 
 ---
 
-Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.4**
+Author: **Mayuran Asairatnam** · Package: **check_fortisase** · Version: **1.0.5**
 
-Monitor FortiSASE through a native Checkmk special agent using FortiCloud OAuth.
-No agent needs to be installed on an appliance.
+Monitor FortiSASE with a native Checkmk special agent.
+The agent runs on the Checkmk server and queries the FortiSASE API over HTTPS.
 
 ## Monitoring scope
 

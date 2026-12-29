@@ -1,6 +1,6 @@
 # Development, tests and releases
 
-[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md) · [Development](development.md)
+[← README](../README.md) · [Installation](installation.md) · [Authentication](authentication.md) · [Monitoring](monitoring.md)
 
 ## Source layout, tests and reproducible package build
 
@@ -62,11 +62,18 @@ means the files are identical.
 
 ```sh
 first=$(mktemp) &&
-  cp check_fortisase-1.0.4.mkp "$first" &&
+  cp check_fortisase-1.0.5.mkp "$first" &&
   python3 -B build_mkp.py &&
-  cmp "$first" check_fortisase-1.0.4.mkp &&
+  cmp "$first" check_fortisase-1.0.5.mkp &&
   rm "$first"
 ```
+
+## Check the installed package
+
+As the Checkmk site user, replace `HOST` with the configured host name.
+Use `cmk -D HOST` to check the data source and `cmk -d HOST` to inspect the agent output.
+After service discovery, run `cmk -nv HOST` and compare the results with the
+[monitoring guide](monitoring.md). Keep the agent output private.
 
 ## CI and releases
 
@@ -81,7 +88,7 @@ the highest stable `vMAJOR.MINOR.PATCH` tag on the current commit.
 Otherwise it increments the highest stable tag's patch number or starts at
 `v1.0.0` if no stable tags exist.
 
-`build_mkp.py` creates `check_fortisase-1.0.4.mkp` by default. It accepts
+`build_mkp.py` creates `check_fortisase-1.0.5.mkp` by default. It accepts
 `--version MAJOR.MINOR.PATCH`. Metadata targets Checkmk 2.4.0 through 2.5.99;
 this defines the supported Checkmk version range.
 The archive contains `info`, `info.json` and `cmk_addons_plugins.tar`. File
